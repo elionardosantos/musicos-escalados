@@ -2,6 +2,20 @@ export const emptyData = () => ({ roles: [], people: [], events: [], blocks: [] 
 export const uid = () => crypto.randomUUID();
 export const dayNum = date => Date.parse(`${date}T00:00:00Z`) / 86400000;
 export const dayStr = number => new Date(number * 86400000).toISOString().slice(0, 10);
+export function groupWeeklySchedule(data, events) {
+  const groups = new Map();
+  const chronological = (a, b) => (a.date + a.start).localeCompare(b.date + b.start);
+  const isChild = event => Boolean((data.events.find(e => e.id === (event.series || event.id)) || event).parent);
+  for (const event of events) {
+    const key = groupKey(data, event);
+    if (!groups.has(key)) groups.set(key, { key, events: [] });
+    groups.get(key).events.push(event);
+  }
+  return [...groups.values()].map(group => {
+    group.events.sort((a, b) => Number(isChild(a)) - Number(isChild(b)) || chronological(a, b));
+    return { ...group, start: group.events[0].date };
+  }).sort((a, b) => chronological(a.events[0], b.events[0]) || a.key.localeCompare(b.key));
+}
 export const today = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
