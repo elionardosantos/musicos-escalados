@@ -16,7 +16,6 @@ export default function Workspace({ organization }) {
   const [tab, setTab] = useState('Escala');
   const [editing, setEditing] = useState(null);
   const [drafts, setDrafts] = useState({});
-  const [generatingEvent, setGeneratingEvent] = useState(null);
   const [clearingEvent, setClearingEvent] = useState(null);
   const [start, setStart] = useState(today());
   const [end, setEnd] = useState(dayStr(dayNum(today()) + 60));
@@ -78,14 +77,8 @@ export default function Workspace({ organization }) {
     }
   }
   function requestGenerate(event) {
-    const base = expanded.events.find(item => item.id === (event.series || event.id)) || event;
-    if (!base.parent && groupEvents(expanded, event).length > 1) setGeneratingEvent(event);
-    else generateEvent(event);
-  }
-  function generateEvent(event, wholeGroup = false) {
-    const ids = wholeGroup ? groupEvents(expanded, event).map(member => member.id) : [event.id];
-    stage(generateSchedule(expanded, ids, wholeGroup), ids);
-    setGeneratingEvent(null);
+    const ids = [event.id];
+    stage(generateSchedule(expanded, ids, false), ids);
   }
   function copyToGroup(event) {
     const ids = groupEvents(expanded, event).filter(member => member.id !== event.id).map(member => member.id);
@@ -183,11 +176,6 @@ export default function Workspace({ organization }) {
       <p>Deseja limpar a escala de <strong>{clearingEvent.name}</strong>?</p>
       <p className="muted">Somente esta escala será limpa. A alteração só será salva quando você clicar em Salvar.</p>
       <div className="row"><button className="secondary" disabled={busy} onClick={() => setClearingEvent(null)}>Cancelar</button><button className="danger" disabled={busy} onClick={() => clear([clearingEvent.id])}>Limpar escala</button></div>
-    </Modal>}
-    {generatingEvent && <Modal title="Auto preencher" busy={busy} close={() => setGeneratingEvent(null)}>
-      <p>Preencher todo o grupo ou somente esta escala?</p>
-      <p className="muted">Depois, clique em Salvar em cada escala para confirmar.</p>
-      <div className="row"><button className="secondary" disabled={busy} onClick={() => setGeneratingEvent(null)}>Cancelar</button><button disabled={busy} onClick={() => generateEvent(generatingEvent, true)}>Todo o grupo</button><button className="secondary" disabled={busy} onClick={() => generateEvent(generatingEvent)}>Somente esta escala</button></div>
     </Modal>}
   </>;
 }
