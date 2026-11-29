@@ -4,11 +4,12 @@ import { copyScheduleToGroup, dayNum, dayStr, emptyData, expandEvents, generateS
 import RecordEditor from './components/RecordEditor';
 import Modal from './components/Modal';
 import RowActions from './components/RowActions';
+import Sidebar from './components/Sidebar';
 import { applyScheduleDrafts, scheduleSaveDrafts, stageScheduleDrafts } from './scheduleDrafts';
 
 const tabs = ['Escala', 'Funções', 'Músicos', 'Eventos', 'Indisponibilidades', 'Relatórios', 'WhatsApp', 'Backup'];
 const collections = { Funções: 'roles', Músicos: 'people', Eventos: 'events', Indisponibilidades: 'blocks' };
-export default function Workspace({ organization }) {
+export default function Workspace({ organization, menuOpen, closeMenu, account }) {
   const [data, setData] = useState(null);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -131,7 +132,13 @@ export default function Workspace({ organization }) {
   }
   const range = <div className="row range"><label>Data inicial<input type="date" value={start} onChange={e => { if (discardDrafts()) setStart(e.target.value); }} required /></label><label>Data final<input type="date" value={end} onChange={e => { if (discardDrafts()) setEnd(e.target.value); }} required /></label></div>;
   return <>
-    <nav aria-label="Seções">{tabs.map(t => <button key={t} disabled={busy} className={t === tab ? 'active' : 'secondary'} onClick={() => { if (t !== tab && discardDrafts()) { setTab(t); setEditing(null); } }}>{t}</button>)}</nav>
+    {menuOpen && <Sidebar tabs={tabs} activeTab={tab} busy={busy} close={closeMenu} account={account} select={next => {
+      if (next !== tab) {
+        if (!discardDrafts()) return;
+        setTab(next); setEditing(null);
+      }
+      closeMenu();
+    }} />}
     {(busy || status) && <div className="row sync-bar"><span role="status">{busy ? 'Sincronizando…' : status}</span></div>}
     {error && !editing && !duplicating && <div role="alert" className="error">{error}<p>Nenhuma alteração local foi confirmada. Em caso de conflito, recarregue os dados e repita a operação.</p></div>}
     {!data ? <section><p>{busy ? 'Carregando dados…' : 'Não foi possível carregar esta organização.'}</p></section> : <fieldset disabled={busy} className="borderless">

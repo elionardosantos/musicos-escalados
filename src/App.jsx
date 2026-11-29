@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { result, supabase } from './supabase';
 import Workspace from './Workspace';
 import Administration from './Administration';
+import Sidebar from './components/Sidebar';
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -51,6 +52,7 @@ function Dashboard({ session }) {
   const [organizations, setOrganizations] = useState([]);
   const [orgId, setOrgId] = useState('');
   const [admin, setAdmin] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const generation = useRef(0);
@@ -77,24 +79,27 @@ function Dashboard({ session }) {
   }, []);
   const selected = organizations.find(o => o.id === orgId);
   const isSuperuser = profile?.app_role === 'superuser';
+  const account = <>
+    <div className="sidebar-user"><strong>{profile?.display_name || profile?.email || session.user.email}</strong><small>{isSuperuser ? 'Super usuário' : 'Administrador'}</small></div>
+    <button type="button" className="secondary" onClick={async () => { try { await result(supabase.auth.signOut()); } catch (e) { setError(e.message); setMenuOpen(false); } }}>Sair</button>
+  </>;
   return <>
-    <header><div><h1>Musicos Escalados</h1>{!loading && (organizations.length > 1 || isSuperuser ?
+    <header><div className="header-brand"><button type="button" className="light menu-toggle" aria-label="Abrir menu" aria-expanded={menuOpen} aria-controls={menuOpen ? 'sections-menu' : undefined} onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button><div><h1>Musicos Escalados</h1>{!loading && (organizations.length > 1 || isSuperuser ?
       <select className="header-organization" aria-label="Organização ou gerenciamento" value={admin && isSuperuser ? 'administration' : orgId} onChange={e => {
         const value = e.target.value;
+        setMenuOpen(false);
         setAdmin(value === 'administration');
         if (value !== 'administration') setOrgId(value);
       }}>
         {!orgId && <option value="" disabled>Selecione uma organização</option>}
         {organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
         {isSuperuser && <option value="administration">Organizações e acessos</option>}
-      </select> : selected && <small>{selected.name}</small>)}</div><div className="row">
-      <div className="header-user"><strong>{profile?.display_name || profile?.email}</strong><small>{profile?.app_role === 'superuser' ? 'Super usuário' : 'Administrador'}</small></div>
-      <button className="light" onClick={async () => { try { await result(supabase.auth.signOut()); } catch (e) { setError(e.message); } }}>Sair</button>
-    </div></header>
+      </select> : selected && <small>{selected.name}</small>)}</div></div></header>
+    {menuOpen && (loading || (admin && isSuperuser) || !selected) && <Sidebar close={() => setMenuOpen(false)} account={account} />}
     <main>
       {error && <div className="error" role="alert">{error} <button className="secondary" onClick={load}>Tentar novamente</button></div>}
       {loading ? <p>Carregando organizações…</p> : <>
-        {admin && isSuperuser ? <Administration currentUserId={session.user.id} organizations={organizations} reload={load} /> : selected ? <Workspace key={orgId} organization={selected} /> : <section className="empty"><h2>{isSuperuser ? 'Crie sua primeira organização' : 'Aguardando liberação de acesso'}</h2><p>{isSuperuser ? 'Selecione “Organizações e acessos” na lista abaixo do nome do app para começar.' : 'Peça a um super usuário para vincular sua conta a uma ou mais organizações.'}</p></section>}
+        {admin && isSuperuser ? <Administration currentUserId={session.user.id} organizations={organizations} reload={load} /> : selected ? <Workspace key={orgId} organization={selected} menuOpen={menuOpen} closeMenu={() => setMenuOpen(false)} account={account} /> : <section className="empty"><h2>{isSuperuser ? 'Crie sua primeira organização' : 'Aguardando liberação de acesso'}</h2><p>{isSuperuser ? 'Selecione “Organizações e acessos” na lista abaixo do nome do app para começar.' : 'Peça a um super usuário para vincular sua conta a uma ou mais organizações.'}</p></section>}
       </>}
     </main>
   </>;
