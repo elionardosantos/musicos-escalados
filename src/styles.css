@@ -47,6 +47,7 @@ form{gap:8px}
 .event-child-row{background:#f8faff}
 th,td{padding:7px 8px}
 .actions button{margin:2px;padding:4px 8px}
+.record-actions{width:1%;white-space:nowrap;text-align:right}.row-actions-trigger{font-size:24px;line-height:1;padding:3px 10px;min-width:34px}.row-actions-menu{position:fixed;inset:auto;margin:0;padding:4px;width:160px;max-width:calc(100vw - 16px);border:1px solid #dfe6f0;border-radius:8px;background:white;color:#1e293b;box-shadow:0 8px 24px #17243b30}.row-actions-menu:popover-open{display:flex;flex-direction:column;gap:2px}.row-actions-menu button{width:100%;justify-content:flex-start;background:transparent;color:#294363;border-radius:4px;min-height:40px}.row-actions-menu button:hover{background:#e9eef7;filter:none}.row-actions-menu .row-action-danger{color:#a73548}.row-actions-menu .row-action-danger:hover{background:#fff0f1}
 .editor{padding:10px;margin:10px 0}
 .child-row{gap:6px;margin:8px 0}
 .user-card{padding:10px;margin:8px 0}

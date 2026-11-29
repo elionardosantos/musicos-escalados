@@ -3,6 +3,7 @@ import { result, supabase } from './supabase';
 import { copyScheduleToGroup, dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
 import RecordEditor from './components/RecordEditor';
 import Modal from './components/Modal';
+import RowActions from './components/RowActions';
 import { applyScheduleDrafts, scheduleSaveDrafts, stageScheduleDrafts } from './scheduleDrafts';
 
 const tabs = ['Escala', 'Funções', 'Músicos', 'Eventos', 'Indisponibilidades', 'Relatórios', 'WhatsApp', 'Backup'];
@@ -164,7 +165,11 @@ export default function Workspace({ organization }) {
           {group.events.map(x => <tr key={x.id} className={collection === 'events' && x.parent ? 'event-child-row' : undefined}>
           <td>{collection === 'blocks' ? name('people', x.person || x.personId) : `${x.parent ? '↳ ' : ''}${x.name}`}</td>
           <td>{collection === 'people' && <>{x.roles.map(r => name('roles', r)).join(', ')}{x.dm && ' · Diretor musical'}</>}{collection === 'events' && <>{x.date} · {x.start}–{x.end}{x.repeat && x.repeat !== 'none' && ' · Recorrente'}</>}{collection === 'blocks' && <>{x.from || x.date} até {x.to || x.from || x.date}{x.repeat && x.repeat !== 'none' && ' · Recorrente'}</>}</td>
-          <td className="actions"><button className="secondary" onClick={() => { setError(''); setEditing(x); }}>Editar</button>{collection === 'events' && <button className="secondary" onClick={() => { setError(''); setDuplicating(x); }}>Duplicar</button>}<button className="danger" onClick={() => remove(x.id)}>Excluir</button></td>
+          <td className="record-actions"><RowActions label={collection === 'blocks' ? name('people', x.person || x.personId) : x.name} disabled={busy} actions={[
+            { label: 'Editar', run: () => { setError(''); setEditing(x); } },
+            ...(collection === 'events' ? [{ label: 'Duplicar', run: () => { setError(''); setDuplicating(x); } }] : []),
+            { label: 'Excluir', danger: true, run: () => remove(x.id) },
+          ]} /></td>
         </tr>)}</tbody>)}</table></div>{!data[collection].length && <p className="muted">Nenhum cadastro ainda.</p>}
       </section>}
       {tab === 'Relatórios' && <Reports data={data} />}
