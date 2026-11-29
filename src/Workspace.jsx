@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { result, supabase } from './supabase';
-import { dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
+import { dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
 import RecordEditor from './components/RecordEditor';
+import Modal from './components/Modal';
+import { applyScheduleDrafts, scheduleSaveDrafts, stageScheduleDrafts } from './scheduleDrafts';
 
 const tabs = ['Escala', 'Funções', 'Músicos', 'Eventos', 'Indisponibilidades', 'Relatórios', 'WhatsApp', 'Backup'];
 const collections = { Funções: 'roles', Músicos: 'people', Eventos: 'events', Indisponibilidades: 'blocks' };
@@ -13,6 +15,9 @@ export default function Workspace({ organization }) {
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState('Escala');
   const [editing, setEditing] = useState(null);
+  const [drafts, setDrafts] = useState({});
+  const [generatingEvent, setGeneratingEvent] = useState(null);
+  const [clearingEvent, setClearingEvent] = useState(null);
   const [start, setStart] = useState(today());
   const [end, setEnd] = useState(dayStr(dayNum(today()) + 60));
   const locked = useRef(false);
@@ -24,11 +29,18 @@ export default function Workspace({ organization }) {
     try {
       const row = await result(supabase.from('organization_data').select('*').eq('organization_id', organization.id).single());
       if (!mounted.current || token !== request.current) return;
-      setData(parseBackup(row.data)); setRevision(row.revision); setEditing(null);
+      setData(parseBackup(row.data)); setRevision(row.revision); setEditing(null); setDrafts({});
     } catch (e) { if (mounted.current && token === request.current) setError(e.message); }
     finally { if (mounted.current && token === request.current) setBusy(false); }
   }
   useEffect(() => { mounted.current = true; load(); return () => { mounted.current = false; request.current++; }; }, []);
+  const hasDrafts = Object.keys(drafts).length > 0;
+  useEffect(() => {
+    if (!hasDrafts) return;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasDrafts]);
   async function save(next) {
     if (locked.current || busy) return false;
     locked.current = true; setBusy(true); setError(''); setStatus('');
@@ -48,6 +60,38 @@ export default function Workspace({ organization }) {
     expanded = expandEvents(expanded, end, dayStr(dayNum(end) + 7));
   }
   catch (e) { rangeError = e.message; }
+  const savedExpanded = expanded;
+  if (tab === 'Escala' && hasDrafts) expanded = applyScheduleDrafts(savedExpanded, drafts);
+  function stage(changed, ids, force = false) {
+    setDrafts(current => stageScheduleDrafts(savedExpanded, changed, ids, current, force));
+    setStatus('');
+  }
+  async function saveSchedule(event) {
+    if (!drafts[event.id]) return;
+    const selected = scheduleSaveDrafts(event);
+    if (await save(applyScheduleDrafts(savedExpanded, selected))) {
+      setDrafts(current => {
+        const next = { ...current };
+        for (const id of Object.keys(selected)) delete next[id];
+        return next;
+      });
+    }
+  }
+  function requestGenerate(event) {
+    const base = expanded.events.find(item => item.id === (event.series || event.id)) || event;
+    if (!base.parent && groupEvents(expanded, event).length > 1) setGeneratingEvent(event);
+    else generateEvent(event);
+  }
+  function generateEvent(event, wholeGroup = false) {
+    const ids = wholeGroup ? groupEvents(expanded, event).map(member => member.id) : [event.id];
+    stage(generateSchedule(expanded, ids, wholeGroup), ids);
+    setGeneratingEvent(null);
+  }
+  function discardDrafts() {
+    if (hasDrafts && !window.confirm('Existem escalas não salvas. Descartar as alterações e continuar?')) return false;
+    setDrafts({});
+    return true;
+  }
   const events = expanded.events.filter(e => e.date >= start && e.date <= end).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const weeks = groupWeeklySchedule(expanded, events);
   const formatDate = date => date.split('-').reverse().join('/');
@@ -59,15 +103,14 @@ export default function Workspace({ organization }) {
   async function remove(id) {
     if (window.confirm('Excluir este cadastro e seus vínculos? Eventos principais incluem filhos e recorrências.')) await save(removeRecord(data, collection, id));
   }
-  async function clear(ids) {
-    if (!window.confirm('Limpar as atribuições dos eventos selecionados e dos eventos vinculados ao mesmo ciclo?')) return;
+  function clear(ids) {
     const next = structuredClone(expanded);
-    const keys = new Set(next.events.filter(e => ids.includes(e.id)).map(e => groupKey(next, e)));
-    for (const e of next.events) if (keys.has(groupKey(next, e))) { e.assign = {}; e.director = ''; }
-    await save(next);
+    for (const e of next.events) if (ids.includes(e.id)) { e.assign = {}; e.director = ''; }
+    stage(next, ids, true);
+    setClearingEvent(null);
   }
   async function generate(ids) {
-    if (window.confirm('Gerar escala? As atribuições atuais dos eventos selecionados e vinculados serão substituídas.')) await save(generateSchedule(expanded, ids));
+    if (window.confirm('Gerar escala? As atribuições dos eventos selecionados serão substituídas no rascunho. Clique em Salvar para confirmar cada escala.')) stage(generateSchedule(expanded, ids), ids);
   }
   async function duplicate(event) {
     const date = window.prompt('Data inicial da cópia (AAAA-MM-DD):', event.date);
@@ -87,24 +130,31 @@ export default function Workspace({ organization }) {
       await save(next);
     } catch (e) { setError(e.message); }
   }
-  const range = <div className="row range"><label>Data inicial<input type="date" value={start} onChange={e => setStart(e.target.value)} required /></label><label>Data final<input type="date" value={end} onChange={e => setEnd(e.target.value)} required /></label></div>;
+  const range = <div className="row range"><label>Data inicial<input type="date" value={start} onChange={e => { if (discardDrafts()) setStart(e.target.value); }} required /></label><label>Data final<input type="date" value={end} onChange={e => { if (discardDrafts()) setEnd(e.target.value); }} required /></label></div>;
   return <>
-    <nav aria-label="Seções">{tabs.map(t => <button key={t} className={t === tab ? 'active' : 'secondary'} onClick={() => { setTab(t); setEditing(null); }}>{t}</button>)}</nav>
+    <nav aria-label="Seções">{tabs.map(t => <button key={t} disabled={busy} className={t === tab ? 'active' : 'secondary'} onClick={() => { if (t !== tab && discardDrafts()) { setTab(t); setEditing(null); } }}>{t}</button>)}</nav>
     {(busy || status) && <div className="row sync-bar"><span role="status">{busy ? 'Sincronizando…' : status}</span></div>}
     {error && <div role="alert" className="error">{error}<p>Nenhuma alteração local foi confirmada. Em caso de conflito, recarregue os dados e repita a operação.</p></div>}
     {!data ? <section><p>{busy ? 'Carregando dados…' : 'Não foi possível carregar esta organização.'}</p></section> : <fieldset disabled={busy} className="borderless">
       {['Escala', 'WhatsApp'].includes(tab) && <section className="schedule-toolbar"><div className="row between"><h2>{tab === 'Escala' ? 'Escala por período' : 'Compartilhar escala'}</h2>{range}</div>{rangeError && <p role="alert" className="error">{rangeError}</p>}
-        {tab === 'Escala' && !rangeError && <div className="row between schedule-summary"><div className="stats"><div><strong>{events.length}</strong>Eventos</div><div><strong>{data.people.length}</strong>Músicos</div><div><strong>{events.filter(e => warnings(expanded, e).length).length}</strong>Com pendências</div></div><div className="row"><button onClick={() => generate(events.map(e => e.id))}>Gerar escala do período</button><button className="secondary" onClick={() => window.print()}>Imprimir / PDF</button><button className="danger" onClick={() => clear(events.map(e => e.id))}>Limpar período</button></div></div>}
+        {tab === 'Escala' && !rangeError && <div className="row between schedule-summary"><div className="stats"><div><strong>{events.length}</strong>Eventos</div><div><strong>{data.people.length}</strong>Músicos</div><div><strong>{events.filter(e => warnings(expanded, e).length).length}</strong>Com pendências</div></div><div className="row"><button onClick={() => generate(events.map(e => e.id))}>Gerar escala do período</button><button className="secondary" onClick={() => window.print()}>Imprimir / PDF</button></div></div>}
       </section>}
       {tab === 'Escala' && !rangeError && <>
         {weeks.map(week => <section className="schedule-week" key={week.key} aria-labelledby={`week-${week.key}`}>
           <div className="week-heading row between"><h3 id={`week-${week.key}`}>Grupo semanal {formatDate(week.start)}</h3><span className="muted">{week.events.length} {week.events.length === 1 ? 'evento' : 'eventos'}</span></div>
           <div className="schedule-grid">{week.events.map(event => {
-          const issues = warnings(expanded, event);
-          const directors = data.people.filter(p => p.dm && Object.values(event.assign || {}).includes(p.id));
+           const issues = warnings(expanded, event);
+          const musicianLabel = person => {
+            const status = musicianScheduleStatus(expanded, person, event);
+            return status ? `${person.name} (${status.toLocaleLowerCase('pt-BR')})` : person.name;
+          };
           return <article key={event.id} className="event-card"><div className="event-head"><h3>{event.name}</h3><p>{event.date.split('-').reverse().join('/')} · {event.start}–{event.end}</p>{groupEvents(expanded, event).length > 1 && <small>Equipe compartilhada · ciclo {groupKey(expanded, event).split('@').pop().split('-').reverse().join('/')}</small>}</div>
-            <div className="event-body">{event.roles.map(roleId => <label key={roleId}>{name('roles', roleId)}<select value={event.assign?.[roleId] || ''} onChange={e => save(setAssignment(expanded, event.id, roleId, e.target.value))}><option value="">Sem músico</option>{data.people.filter(p => p.roles.includes(roleId)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}<label>Diretor musical<select value={event.director || ''} onChange={e => save(setAssignment(expanded, event.id, 'director', e.target.value))}><option value="">Selecione</option>{directors.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-              <p className={issues.length ? 'warning' : 'success'}>{issues.length ? issues.join(' · ') : 'Equipe completa, sem conflitos'}</p><div className="row"><button className="secondary" onClick={() => generate([event.id])}>Auto preencher</button><button className="danger" onClick={() => clear([event.id])}>Limpar</button></div>
+            <div className="event-body"><div className="dm-heading" title="Diretor musical">DM</div>{event.roles.map(roleId => {
+              const assigned = data.people.find(person => person.id === event.assign?.[roleId]);
+              const isDirector = !!assigned && event.director === assigned.id && event.roles.find(id => event.assign?.[id] === assigned.id) === roleId;
+              return <div key={roleId} className="assignment-dm-row"><label>{name('roles', roleId)}<select value={event.assign?.[roleId] || ''} onChange={e => stage(setAssignment(expanded, event.id, roleId, e.target.value, false), [event.id])}><option value="">Sem músico</option>{data.people.filter(p => p.roles.includes(roleId)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(p => <option key={p.id} value={p.id}>{musicianLabel(p)}</option>)}</select><span className="print-assignment">{assigned ? musicianLabel(assigned) : 'Sem músico'}</span></label><div className="dm-choice">{assigned?.dm ? <><input type="radio" name={`director-${event.id}`} aria-label={`${assigned.name} como diretor musical de ${event.name} (${name('roles', roleId)})`} checked={isDirector} onChange={() => stage(setAssignment(expanded, event.id, 'director', assigned.id, false), [event.id])} /><span className="dm-print-choice">{isDirector ? '●' : '—'}</span></> : <span className="muted">—</span>}</div></div>;
+            })}
+              <p className={issues.length ? 'warning' : 'success'}>{issues.length ? issues.join(' · ') : 'Equipe completa, sem conflitos'}</p><div className="row">{drafts[event.id] && <button onClick={() => saveSchedule(event)}>Salvar</button>}<button className="secondary" onClick={() => requestGenerate(event)}>Auto preencher</button><button className="danger" onClick={() => setClearingEvent(event)}>Limpar</button></div>
             </div></article>;
         })}</div></section>)}{!events.length && <section className="empty">Nenhum evento neste período. Cadastre funções, músicos e eventos para começar.</section>}
       </>}
@@ -119,9 +169,19 @@ export default function Workspace({ organization }) {
         </tr>)}</tbody>)}</table></div>{!data[collection].length && <p className="muted">Nenhum cadastro ainda.</p>}
       </section>}
       {tab === 'Relatórios' && <Reports data={data} />}
-      {tab === 'WhatsApp' && !rangeError && <Share events={events} name={name} organization={organization} />}
+      {tab === 'WhatsApp' && !rangeError && <Share groups={weeks} name={name} organization={organization} />}
       {tab === 'Backup' && <Backup data={data} organization={organization} save={save} />}
     </fieldset>}
+    {clearingEvent && <Modal title="Limpar escala" busy={busy} close={() => setClearingEvent(null)}>
+      <p>Deseja limpar a escala de <strong>{clearingEvent.name}</strong>?</p>
+      <p className="muted">Somente esta escala será limpa. A alteração só será salva quando você clicar em Salvar.</p>
+      <div className="row"><button className="secondary" disabled={busy} onClick={() => setClearingEvent(null)}>Cancelar</button><button className="danger" disabled={busy} onClick={() => clear([clearingEvent.id])}>Limpar escala</button></div>
+    </Modal>}
+    {generatingEvent && <Modal title="Auto preencher" busy={busy} close={() => setGeneratingEvent(null)}>
+      <p>Preencher todo o grupo ou somente esta escala?</p>
+      <p className="muted">Depois, clique em Salvar em cada escala para confirmar.</p>
+      <div className="row"><button className="secondary" disabled={busy} onClick={() => setGeneratingEvent(null)}>Cancelar</button><button disabled={busy} onClick={() => generateEvent(generatingEvent, true)}>Todo o grupo</button><button className="secondary" disabled={busy} onClick={() => generateEvent(generatingEvent)}>Somente esta escala</button></div>
+    </Modal>}
   </>;
 }
 
@@ -145,10 +205,21 @@ function Reports({ data }) {
   return <section><h2>Participações por músico</h2><div className="row range"><label>Mês inicial<input type="month" value={start} onChange={e => setStart(e.target.value)} /></label><label>Mês final<input type="month" value={end} onChange={e => setEnd(e.target.value)} /></label><button className="secondary" onClick={() => window.print()}>Imprimir / PDF</button></div>{error ? <p className="error">{error}</p> : <div className="table-scroll"><table><thead><tr><th>Músico</th>{months.map(m => <th key={m}>{m}{m === today().slice(0, 7) && <small>Em andamento</small>}</th>)}<th>Total</th></tr></thead><tbody>{[...data.people].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(p => <tr key={p.id}><td>{p.name}</td>{months.map(m => <td key={m}>{totals[p.id]?.[m] || 0}</td>)}<td>{months.reduce((sum, m) => sum + (totals[p.id]?.[m] || 0), 0)}</td></tr>)}</tbody></table></div>}<p className="muted">Uma participação por músico por evento já encerrado. Eventos futuros não são contabilizados.</p></section>;
 }
 
-function Share({ events, name, organization }) {
+function Share({ groups, name, organization }) {
+  if (!groups.length) return <section className="empty">Nenhum evento neste período para compartilhar.</section>;
+  return <>{groups.map(group => <ShareGroup key={group.key} group={group} name={name} organization={organization} />)}</>;
+}
+
+function ShareGroup({ group, name, organization }) {
   const [status, setStatus] = useState('');
-  const text = `*${organization.name} — Escala musical*\n\n` + events.map(e => `*${e.name}*\n${e.date.split('-').reverse().join('/')} · ${e.start}–${e.end}\n${e.roles.map(r => `${name('roles', r)}: ${name('people', e.assign?.[r])}`).join('\n')}\nDiretor musical: ${name('people', e.director)}`).join('\n\n');
-  return <section><textarea readOnly value={text} rows={18} aria-label="Texto da escala" /><div className="row"><button onClick={async () => { try { await navigator.clipboard.writeText(text); setStatus('Texto copiado.'); } catch { setStatus('Selecione o texto acima e copie manualmente.'); } }}>Copiar texto</button><a className="button secondary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">Abrir WhatsApp</a></div><p role="status">{status}</p></section>;
+  const title = `Grupo semanal ${group.start.split('-').reverse().join('/')}`;
+  const text = `*${organization.name} — Escala musical*\n*${title}*\n\n` + group.events.map(e => `*${e.name}*\n${e.date.split('-').reverse().join('/')} · ${e.start}–${e.end}\n${e.roles.map(r => `${name('roles', r)}: ${name('people', e.assign?.[r])}`).join('\n')}\nDiretor musical: ${name('people', e.director)}`).join('\n\n');
+  return <section className="schedule-week share-group" aria-labelledby={`share-${group.key}`}>
+    <div className="week-heading row between"><h3 id={`share-${group.key}`}>{title}</h3><span className="muted">{group.events.length} {group.events.length === 1 ? 'evento' : 'eventos'}</span></div>
+    <textarea readOnly value={text} rows={Math.min(18, text.split('\n').length)} aria-label={`Texto do ${title}`} />
+    <div className="row"><button onClick={async () => { try { await navigator.clipboard.writeText(text); setStatus('Texto do grupo copiado.'); } catch { setStatus('Selecione o texto acima e copie manualmente.'); } }}>Copiar texto</button></div>
+    {status && <p role="status">{status}</p>}
+  </section>;
 }
 
 function Backup({ data, organization, save }) {
