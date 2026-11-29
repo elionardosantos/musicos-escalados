@@ -24,7 +24,7 @@ export default function RecordEditor({ collection, record, data, save, close }) 
         if (!item.name) throw new Error('Informe o nome.');
       }
       if (collection === 'people') {
-        item.roles = roles; item.dm = f.has('dm');
+        item.roles = roles; item.dm = f.has('dm'); item.active = f.has('active');
         if (!roles.length) throw new Error('Selecione pelo menos uma função.');
       }
       if (isEvent) {
@@ -88,6 +88,7 @@ export default function RecordEditor({ collection, record, data, save, close }) 
       </>}
       {(isEvent || collection === 'people') && <fieldset className="full"><legend>Funções {parent && '(herdadas do principal)'}</legend>{data.roles.map(r => <label key={r.id} className="check"><input type="checkbox" checked={effectiveRoles.includes(r.id)} disabled={!!parent} onChange={e => setRoles(list => e.target.checked ? [...list, r.id] : list.filter(id => id !== r.id))} />{r.name}</label>)}{!data.roles.length && <p>Cadastre funções antes de continuar.</p>}</fieldset>}
       {collection === 'people' && <label className="check"><input name="dm" type="checkbox" defaultChecked={record.dm || false} />Pode ser diretor musical</label>}
+      {collection === 'people' && <label className="check"><input name="active" type="checkbox" defaultChecked={record.active !== false} />Músico ativo</label>}
       {isBlock && <>
         <label>Músico<select name="person" defaultValue={record.person || record.personId || ''} required><option value="">Selecione</option>{data.people.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}</select></label><label>De<input name="from" type="date" defaultValue={record.from || record.date || today()} required /></label><label>Até<input name="to" type="date" defaultValue={record.to || record.from || today()} required /></label>
       </>}

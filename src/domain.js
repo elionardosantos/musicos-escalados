@@ -72,6 +72,7 @@ export const groupEvents = (data, event) => data.events.filter(e => groupKey(dat
 export const overlaps = (a, b) => a.date === b.date && a.start < b.end && b.start < a.end;
 
 export function available(data, person, event, ignored = new Set([event.id])) {
+  if (person.active === false) return false;
   // Compatível com os campos usados pelos backups antigos.
   if (data.blocks.some(b => {
     if ((b.person || b.personId) !== person.id) return false;
@@ -88,6 +89,12 @@ export function available(data, person, event, ignored = new Set([event.id])) {
     && (other.director === person.id || Object.values(other.assign || {}).includes(person.id)));
 }
 
+export function musicianScheduleStatus(data, person, event) {
+  if (person.active === false) return 'Inativo';
+  const members = groupEvents(data, event);
+  return members.every(member => available(data, person, member)) ? '' : 'Indisponível';
+}
+
 export function warnings(data, event) {
   const messages = [];
   const assigned = Object.values(event.assign || {}).filter(Boolean);
@@ -97,7 +104,8 @@ export function warnings(data, event) {
     if (!person) messages.push(`${name}: sem músico`);
     else {
       if (!person.roles.includes(roleId)) messages.push(`${person.name}: função incompatível`);
-      if (!available(data, person, event)) messages.push(`${person.name}: indisponibilidade ou conflito`);
+      if (person.active === false) messages.push(`${person.name}: inativo`);
+      else if (!available(data, person, event)) messages.push(`${person.name}: indisponibilidade ou conflito`);
     }
   }
   if (new Set(assigned).size < assigned.length) messages.push('Músico em mais de uma função');
@@ -105,11 +113,11 @@ export function warnings(data, event) {
   return [...new Set(messages)];
 }
 
-export function setAssignment(data, eventId, roleId, personId) {
+export function setAssignment(data, eventId, roleId, personId, synchronize = true) {
   const next = structuredClone(data);
   const event = next.events.find(e => e.id === eventId);
-  for (const member of groupEvents(next, event)) {
-    member.assign ||= {};
+  for (const member of synchronize ? groupEvents(next, event) : [event]) {
+    member.assign = { ...(member.assign || {}) };
     if (roleId === 'director') member.director = personId;
     else member.assign[roleId] = personId;
     if (!Object.values(member.assign).includes(member.director)) member.director = '';
@@ -117,10 +125,10 @@ export function setAssignment(data, eventId, roleId, personId) {
   return next;
 }
 
-export function generateSchedule(data, selectedIds) {
+export function generateSchedule(data, selectedIds, synchronize = true) {
   const next = structuredClone(data);
   const keys = new Set(next.events.filter(e => selectedIds.includes(e.id)).map(e => groupKey(next, e)));
-  const targets = next.events.filter(e => keys.has(groupKey(next, e)));
+  const targets = next.events.filter(e => synchronize ? keys.has(groupKey(next, e)) : selectedIds.includes(e.id));
   for (const e of targets) { e.assign = {}; e.director = ''; }
   const counts = Object.fromEntries(next.people.map(p => [p.id, 0]));
   for (const e of next.events) for (const id of new Set(Object.values(e.assign || {}).filter(Boolean))) counts[id] = (counts[id] || 0) + 1;
