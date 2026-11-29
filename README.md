@@ -1,6 +1,6 @@
 # Musicos Escalados · React + Supabase
 
-Aplicação React criada a partir da versão `escala-musical-v2.34.html`. Os arquivos HTML originais foram preservados na pasta `../versões/`.
+O aplicativo **Músicos Escalados** foi criado para facilitar o gerenciamento das escalas dos músicos, evitando sobrecargas e gerenciando indisponibilidades para simplificar o trabalho dos líderes.
 
 ## Executar
 
