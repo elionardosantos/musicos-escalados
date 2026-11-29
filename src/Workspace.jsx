@@ -107,9 +107,6 @@ export default function Workspace({ organization }) {
     stage(next, ids, true);
     setClearingEvent(null);
   }
-  async function generate(ids) {
-    if (window.confirm('Gerar escala? As atribuições dos eventos selecionados serão substituídas no rascunho. Clique em Salvar para confirmar cada escala.')) stage(generateSchedule(expanded, ids), ids);
-  }
   async function duplicate(event) {
     const date = window.prompt('Data inicial da cópia (AAAA-MM-DD):', event.date);
     if (!date) return;
@@ -134,8 +131,8 @@ export default function Workspace({ organization }) {
     {(busy || status) && <div className="row sync-bar"><span role="status">{busy ? 'Sincronizando…' : status}</span></div>}
     {error && <div role="alert" className="error">{error}<p>Nenhuma alteração local foi confirmada. Em caso de conflito, recarregue os dados e repita a operação.</p></div>}
     {!data ? <section><p>{busy ? 'Carregando dados…' : 'Não foi possível carregar esta organização.'}</p></section> : <fieldset disabled={busy} className="borderless">
-      {['Escala', 'WhatsApp'].includes(tab) && <section className="schedule-toolbar"><div className="row between"><h2>{tab === 'Escala' ? 'Escala por período' : 'Compartilhar escala'}</h2>{range}</div>{rangeError && <p role="alert" className="error">{rangeError}</p>}
-        {tab === 'Escala' && !rangeError && <div className="row between schedule-summary"><div className="stats"><div><strong>{events.length}</strong>Eventos</div><div><strong>{data.people.length}</strong>Músicos</div><div><strong>{events.filter(e => warnings(expanded, e).length).length}</strong>Com pendências</div></div><div className="row"><button onClick={() => generate(events.map(e => e.id))}>Gerar escala do período</button><button className="secondary" onClick={() => window.print()}>Imprimir / PDF</button></div></div>}
+      {['Escala', 'WhatsApp'].includes(tab) && <section className="schedule-toolbar"><h2>{tab === 'Escala' ? 'Escala por período' : 'Compartilhar escala'}</h2>
+        <div className="row between schedule-filters">{range}{tab === 'Escala' && !rangeError && <button className="secondary" onClick={() => window.print()}>Imprimir/PDF</button>}</div>{rangeError && <p role="alert" className="error">{rangeError}</p>}
       </section>}
       {tab === 'Escala' && !rangeError && <>
         {weeks.map(week => <section className="schedule-week" key={week.key} aria-labelledby={`week-${week.key}`}>

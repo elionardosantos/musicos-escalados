@@ -21,7 +21,9 @@ form{gap:8px}
 .range{gap:8px;margin-bottom:8px}
 .range label{min-width:160px}
 .schedule-toolbar h2,.schedule-toolbar .range{margin:0}
-.schedule-summary{border-top:1px solid #e5eaf2;margin-top:10px;padding-top:8px;gap:10px}
+.schedule-toolbar{padding-top:10px;padding-bottom:10px}
+.schedule-filters{align-items:flex-end;margin-top:8px}
+.schedule-summary{margin-top:4px;gap:8px}
 .schedule-summary .stats{display:flex;flex-wrap:wrap;gap:16px;margin:0}
 .schedule-summary .stats>div{flex-direction:row;align-items:center;gap:6px}
 .schedule-week{padding:10px;background:#f8faff;border-color:#c9d8ed;border-left:3px solid #7298d3}
