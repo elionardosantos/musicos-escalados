@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { result, supabase } from './supabase';
-import { dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
+import { copyScheduleToGroup, dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
 import RecordEditor from './components/RecordEditor';
 import Modal from './components/Modal';
 import { applyScheduleDrafts, scheduleSaveDrafts, stageScheduleDrafts } from './scheduleDrafts';
@@ -87,6 +87,11 @@ export default function Workspace({ organization }) {
     stage(generateSchedule(expanded, ids, wholeGroup), ids);
     setGeneratingEvent(null);
   }
+  function copyToGroup(event) {
+    const ids = groupEvents(expanded, event).filter(member => member.id !== event.id).map(member => member.id);
+    stage(copyScheduleToGroup(expanded, event.id), ids, true);
+    setStatus('Escala copiada para o grupo. Clique em Salvar em cada escala para confirmar.');
+  }
   function discardDrafts() {
     if (hasDrafts && !window.confirm('Existem escalas não salvas. Descartar as alterações e continuar?')) return false;
     setDrafts({});
@@ -144,6 +149,8 @@ export default function Workspace({ organization }) {
           <div className="week-heading row between"><h3 id={`week-${week.key}`}>Grupo semanal {formatDate(week.start)}</h3><span className="muted">{week.events.length} {week.events.length === 1 ? 'evento' : 'eventos'}</span></div>
           <div className="schedule-grid">{week.events.map(event => {
            const issues = warnings(expanded, event);
+           const base = expanded.events.find(item => item.id === (event.series || event.id)) || event;
+           const canCopyToGroup = !base.parent && groupEvents(expanded, event).length > 1;
           const musicianLabel = person => {
             const status = musicianScheduleStatus(expanded, person, event);
             return status ? `${person.name} (${status.toLocaleLowerCase('pt-BR')})` : person.name;
@@ -154,7 +161,7 @@ export default function Workspace({ organization }) {
               const isDirector = !!assigned && event.director === assigned.id && event.roles.find(id => event.assign?.[id] === assigned.id) === roleId;
               return <div key={roleId} className="assignment-dm-row"><label>{name('roles', roleId)}<select value={event.assign?.[roleId] || ''} onChange={e => stage(setAssignment(expanded, event.id, roleId, e.target.value, false), [event.id])}><option value="">Sem músico</option>{data.people.filter(p => p.roles.includes(roleId)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(p => <option key={p.id} value={p.id}>{musicianLabel(p)}</option>)}</select><span className="print-assignment">{assigned ? musicianLabel(assigned) : 'Sem músico'}</span></label><div className="dm-choice">{assigned?.dm ? <><input type="radio" name={`director-${event.id}`} aria-label={`${assigned.name} como diretor musical de ${event.name} (${name('roles', roleId)})`} checked={isDirector} onChange={() => stage(setAssignment(expanded, event.id, 'director', assigned.id, false), [event.id])} /><span className="dm-print-choice">{isDirector ? '●' : '—'}</span></> : <span className="muted">—</span>}</div></div>;
             })}
-              <p className={issues.length ? 'warning' : 'success'}>{issues.length ? issues.join(' · ') : 'Equipe completa, sem conflitos'}</p><div className="row">{drafts[event.id] && <button onClick={() => saveSchedule(event)}>Salvar</button>}<button className="secondary" onClick={() => requestGenerate(event)}>Auto preencher</button><button className="danger" onClick={() => setClearingEvent(event)}>Limpar</button></div>
+              <p className={issues.length ? 'warning' : 'success'}>{issues.length ? issues.join(' · ') : 'Equipe completa, sem conflitos'}</p><div className="row">{drafts[event.id] && <button onClick={() => saveSchedule(event)}>Salvar</button>}{canCopyToGroup && <button className="secondary" onClick={() => copyToGroup(event)}>Copiar para o grupo</button>}<button className="secondary" onClick={() => requestGenerate(event)}>Auto preencher</button><button className="danger" onClick={() => setClearingEvent(event)}>Limpar</button></div>
             </div></article>;
         })}</div></section>)}{!events.length && <section className="empty">Nenhum evento neste período. Cadastre funções, músicos e eventos para começar.</section>}
       </>}

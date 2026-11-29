@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyData, expandEvents, generateSchedule, setAssignment } from '../src/domain.js';
+import { copyScheduleToGroup, emptyData, expandEvents, generateSchedule, setAssignment } from '../src/domain.js';
 import { applyScheduleDrafts, scheduleSaveDrafts, stageScheduleDrafts } from '../src/scheduleDrafts.js';
 
 function fixture() {
@@ -11,6 +11,52 @@ function fixture() {
     { ...event, id: 'other', date: '2026-12-13' },
   ] };
 }
+
+test('copiar principal usa o rascunho atual e só persiste a escala salva individualmente', () => {
+  const saved = fixture();
+  const original = structuredClone(saved);
+  let preview = setAssignment(saved, 'main', 'voice', 'ana', false);
+  preview = setAssignment(preview, 'main', 'director', 'ana', false);
+  let drafts = stageScheduleDrafts(saved, preview, ['main'], {});
+  const copied = copyScheduleToGroup(preview, 'main');
+  drafts = stageScheduleDrafts(saved, copied, ['child'], drafts, true);
+  assert.deepEqual(saved, original);
+  assert.deepEqual(preview.events[1].assign, {});
+  assert.deepEqual(copied.events[1].assign, { voice: 'ana' });
+  assert.equal(copied.events[1].director, 'ana');
+  assert.deepEqual(copied.events[2], saved.events[2]);
+  assert.notEqual(copied.events[0].assign, copied.events[1].assign);
+  const committed = applyScheduleDrafts(saved, scheduleSaveDrafts(drafts.child[0]));
+  assert.deepEqual(committed.events[0], saved.events[0]);
+  assert.equal(committed.events[1].assign.voice, 'ana');
+  assert.equal(committed.events[1].director, 'ana');
+  assert.ok(drafts.main);
+});
+
+test('copiar escala vazia substitui atribuições e diretor do destino sem alterar seus dados cadastrais', () => {
+  const saved = fixture();
+  saved.events[1].assign = { voice: 'ana' };
+  saved.events[1].director = 'ana';
+  const changed = copyScheduleToGroup(saved, 'main');
+  assert.deepEqual(changed.events[1], { ...saved.events[1], assign: {}, director: '' });
+  const drafts = stageScheduleDrafts(saved, changed, ['child'], {}, true);
+  assert.ok(drafts.child);
+  assert.equal(saved.events[1].director, 'ana');
+  assert.deepEqual(copyScheduleToGroup(saved, 'child'), saved);
+});
+
+test('copiar ocorrência principal só afeta os filhos do mesmo ciclo', () => {
+  const saved = fixture();
+  saved.events[0].repeat = 'weekly';
+  saved.events[1].repeat = 'weekly';
+  const expanded = expandEvents(saved, '2026-12-06', '2026-12-22');
+  const preview = setAssignment(expanded, 'main@2026-12-13', 'voice', 'ana', false);
+  const copied = copyScheduleToGroup(preview, 'main@2026-12-13');
+  assert.equal(copied.events.find(event => event.id === 'child@2026-12-15').assign.voice, 'ana');
+  for (const event of copied.events.filter(event => !['main@2026-12-13', 'child@2026-12-15'].includes(event.id))) {
+    assert.deepEqual(event, expanded.events.find(item => item.id === event.id));
+  }
+});
 
 test('editar filha altera somente seu rascunho e não altera os dados salvos', () => {
   const saved = fixture();

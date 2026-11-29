@@ -69,6 +69,17 @@ export function groupKey(data, event) {
   return `${base.id}@${event.date}`;
 }
 export const groupEvents = (data, event) => data.events.filter(e => groupKey(data, e) === groupKey(data, event));
+export function copyScheduleToGroup(data, eventId) {
+  const next = structuredClone(data);
+  const event = next.events.find(item => item.id === eventId);
+  if (!event || (next.events.find(item => item.id === (event.series || event.id)) || event).parent) return next;
+  for (const member of groupEvents(next, event)) {
+    if (member.id === event.id) continue;
+    member.assign = structuredClone(event.assign || {});
+    member.director = event.director || '';
+  }
+  return next;
+}
 export const overlaps = (a, b) => a.date === b.date && a.start < b.end && b.start < a.end;
 
 export function available(data, person, event, ignored = new Set([event.id])) {
