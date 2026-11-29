@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { result, supabase } from './supabase';
-import { dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupKey, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
+import { dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
 import RecordEditor from './components/RecordEditor';
 
 const tabs = ['Escala', 'Funções', 'Músicos', 'Eventos', 'Indisponibilidades', 'Relatórios', 'WhatsApp', 'Backup'];
@@ -49,7 +49,12 @@ export default function Workspace({ organization }) {
   }
   catch (e) { rangeError = e.message; }
   const events = expanded.events.filter(e => e.date >= start && e.date <= end).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const weeks = groupWeeklySchedule(expanded, events);
+  const formatDate = date => date.split('-').reverse().join('/');
   const collection = collections[tab];
+  const recordGroups = collection === 'events'
+    ? groupWeeklySchedule(data || emptyData(), (data?.events || []).filter(event => !event.series))
+    : [{ key: 'records', events: data?.[collection] || [] }];
   const name = (key, id) => expanded[key].find(x => x.id === id)?.name || '—';
   async function remove(id) {
     if (window.confirm('Excluir este cadastro e seus vínculos? Eventos principais incluem filhos e recorrências.')) await save(removeRecord(data, collection, id));
@@ -85,28 +90,33 @@ export default function Workspace({ organization }) {
   const range = <div className="row range"><label>Data inicial<input type="date" value={start} onChange={e => setStart(e.target.value)} required /></label><label>Data final<input type="date" value={end} onChange={e => setEnd(e.target.value)} required /></label></div>;
   return <>
     <nav aria-label="Seções">{tabs.map(t => <button key={t} className={t === tab ? 'active' : 'secondary'} onClick={() => { setTab(t); setEditing(null); }}>{t}</button>)}</nav>
-    <div className="row between sync-bar"><span role="status">{busy ? 'Sincronizando…' : status}</span><button className="text" disabled={busy} onClick={load}>Recarregar dados</button></div>
+    {(busy || status) && <div className="row sync-bar"><span role="status">{busy ? 'Sincronizando…' : status}</span></div>}
     {error && <div role="alert" className="error">{error}<p>Nenhuma alteração local foi confirmada. Em caso de conflito, recarregue os dados e repita a operação.</p></div>}
     {!data ? <section><p>{busy ? 'Carregando dados…' : 'Não foi possível carregar esta organização.'}</p></section> : <fieldset disabled={busy} className="borderless">
-      {['Escala', 'WhatsApp'].includes(tab) && <section><h2>{tab === 'Escala' ? 'Escala por período' : 'Compartilhar escala'}</h2>{range}{rangeError && <p role="alert" className="error">{rangeError}</p>}</section>}
+      {['Escala', 'WhatsApp'].includes(tab) && <section className="schedule-toolbar"><div className="row between"><h2>{tab === 'Escala' ? 'Escala por período' : 'Compartilhar escala'}</h2>{range}</div>{rangeError && <p role="alert" className="error">{rangeError}</p>}
+        {tab === 'Escala' && !rangeError && <div className="row between schedule-summary"><div className="stats"><div><strong>{events.length}</strong>Eventos</div><div><strong>{data.people.length}</strong>Músicos</div><div><strong>{events.filter(e => warnings(expanded, e).length).length}</strong>Com pendências</div></div><div className="row"><button onClick={() => generate(events.map(e => e.id))}>Gerar escala do período</button><button className="secondary" onClick={() => window.print()}>Imprimir / PDF</button><button className="danger" onClick={() => clear(events.map(e => e.id))}>Limpar período</button></div></div>}
+      </section>}
       {tab === 'Escala' && !rangeError && <>
-        <section><div className="stats"><div><strong>{events.length}</strong>Eventos</div><div><strong>{data.people.length}</strong>Músicos</div><div><strong>{events.filter(e => warnings(expanded, e).length).length}</strong>Com pendências</div></div><div className="row"><button onClick={() => generate(events.map(e => e.id))}>Gerar escala do período</button><button className="secondary" onClick={() => window.print()}>Imprimir / PDF</button><button className="danger" onClick={() => clear(events.map(e => e.id))}>Limpar período</button></div></section>
-        <div className="schedule-grid">{events.map(event => {
+        {weeks.map(week => <section className="schedule-week" key={week.key} aria-labelledby={`week-${week.key}`}>
+          <div className="week-heading row between"><h3 id={`week-${week.key}`}>Grupo semanal {formatDate(week.start)}</h3><span className="muted">{week.events.length} {week.events.length === 1 ? 'evento' : 'eventos'}</span></div>
+          <div className="schedule-grid">{week.events.map(event => {
           const issues = warnings(expanded, event);
           const directors = data.people.filter(p => p.dm && Object.values(event.assign || {}).includes(p.id));
           return <article key={event.id} className="event-card"><div className="event-head"><h3>{event.name}</h3><p>{event.date.split('-').reverse().join('/')} · {event.start}–{event.end}</p>{groupEvents(expanded, event).length > 1 && <small>Equipe compartilhada · ciclo {groupKey(expanded, event).split('@').pop().split('-').reverse().join('/')}</small>}</div>
             <div className="event-body">{event.roles.map(roleId => <label key={roleId}>{name('roles', roleId)}<select value={event.assign?.[roleId] || ''} onChange={e => save(setAssignment(expanded, event.id, roleId, e.target.value))}><option value="">Sem músico</option>{data.people.filter(p => p.roles.includes(roleId)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)}<label>Diretor musical<select value={event.director || ''} onChange={e => save(setAssignment(expanded, event.id, 'director', e.target.value))}><option value="">Selecione</option>{directors.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
               <p className={issues.length ? 'warning' : 'success'}>{issues.length ? issues.join(' · ') : 'Equipe completa, sem conflitos'}</p><div className="row"><button className="secondary" onClick={() => generate([event.id])}>Auto preencher</button><button className="danger" onClick={() => clear([event.id])}>Limpar</button></div>
             </div></article>;
-        })}</div>{!events.length && <section className="empty">Nenhum evento neste período. Cadastre funções, músicos e eventos para começar.</section>}
+        })}</div></section>)}{!events.length && <section className="empty">Nenhum evento neste período. Cadastre funções, músicos e eventos para começar.</section>}
       </>}
       {collection && <section><div className="row between"><h2>{tab}</h2><button onClick={() => setEditing({})}>Novo cadastro</button></div>
         {editing && <RecordEditor key={collection + (editing.id || 'new')} collection={collection} record={editing} data={data} save={save} close={() => setEditing(null)} />}
-        <div className="table-scroll"><table><thead><tr><th>Cadastro</th><th>Detalhes</th><th>Ações</th></tr></thead><tbody>{data[collection].filter(x => collection !== 'events' || !x.series).map(x => <tr key={x.id}>
+        <div className="table-scroll"><table><thead><tr><th>Cadastro</th><th>Detalhes</th><th>Ações</th></tr></thead>{recordGroups.map(group => <tbody key={group.key} className={collection === 'events' ? 'event-record-group' : undefined}>
+          {collection === 'events' && <tr className="event-group-heading"><th colSpan={3} scope="rowgroup">Grupo semanal {formatDate(group.start)}<span className="muted">{group.events.length} {group.events.length === 1 ? 'evento' : 'eventos'}</span></th></tr>}
+          {group.events.map(x => <tr key={x.id} className={collection === 'events' && x.parent ? 'event-child-row' : undefined}>
           <td>{collection === 'blocks' ? name('people', x.person || x.personId) : `${x.parent ? '↳ ' : ''}${x.name}`}</td>
           <td>{collection === 'people' && <>{x.roles.map(r => name('roles', r)).join(', ')}{x.dm && ' · Diretor musical'}</>}{collection === 'events' && <>{x.date} · {x.start}–{x.end}{x.repeat && x.repeat !== 'none' && ' · Recorrente'}</>}{collection === 'blocks' && <>{x.from || x.date} até {x.to || x.from || x.date}{x.repeat && x.repeat !== 'none' && ' · Recorrente'}</>}</td>
           <td className="actions"><button className="secondary" onClick={() => setEditing(x)}>Editar</button>{collection === 'events' && <button className="secondary" onClick={() => duplicate(x)}>Duplicar</button>}<button className="danger" onClick={() => remove(x.id)}>Excluir</button></td>
-        </tr>)}</tbody></table></div>{!data[collection].length && <p className="muted">Nenhum cadastro ainda.</p>}
+        </tr>)}</tbody>)}</table></div>{!data[collection].length && <p className="muted">Nenhum cadastro ainda.</p>}
       </section>}
       {tab === 'Relatórios' && <Reports data={data} />}
       {tab === 'WhatsApp' && !rangeError && <Share events={events} name={name} organization={organization} />}
