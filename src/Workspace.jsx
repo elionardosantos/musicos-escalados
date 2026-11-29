@@ -25,7 +25,6 @@ export default function Workspace({ organization }) {
       const row = await result(supabase.from('organization_data').select('*').eq('organization_id', organization.id).single());
       if (!mounted.current || token !== request.current) return;
       setData(parseBackup(row.data)); setRevision(row.revision); setEditing(null);
-      setStatus('Dados atualizados do Supabase.');
     } catch (e) { if (mounted.current && token === request.current) setError(e.message); }
     finally { if (mounted.current && token === request.current) setBusy(false); }
   }
