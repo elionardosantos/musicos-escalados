@@ -76,18 +76,25 @@ function Dashboard({ session }) {
     return () => { generation.current++; window.removeEventListener('focus', reload); };
   }, []);
   const selected = organizations.find(o => o.id === orgId);
+  const isSuperuser = profile?.app_role === 'superuser';
   return <>
-    <header><div><h1>Musicos Escalados</h1><small>{profile?.display_name || profile?.email} · {profile?.app_role === 'superuser' ? 'Super usuário' : 'Administrador'}</small></div><div className="row">
+    <header><div><h1>Musicos Escalados</h1>{!loading && (organizations.length > 1 || isSuperuser ?
+      <select className="header-organization" aria-label="Organização ou gerenciamento" value={admin && isSuperuser ? 'administration' : orgId} onChange={e => {
+        const value = e.target.value;
+        setAdmin(value === 'administration');
+        if (value !== 'administration') setOrgId(value);
+      }}>
+        {!orgId && <option value="" disabled>Selecione uma organização</option>}
+        {organizations.map(org => <option key={org.id} value={org.id}>{org.name}</option>)}
+        {isSuperuser && <option value="administration">Organizações e acessos</option>}
+      </select> : selected && <small>{selected.name}</small>)}</div><div className="row">
+      <div className="header-user"><strong>{profile?.display_name || profile?.email}</strong><small>{profile?.app_role === 'superuser' ? 'Super usuário' : 'Administrador'}</small></div>
       <button className="light" onClick={async () => { try { await result(supabase.auth.signOut()); } catch (e) { setError(e.message); } }}>Sair</button>
     </div></header>
     <main>
       {error && <div className="error" role="alert">{error} <button className="secondary" onClick={load}>Tentar novamente</button></div>}
       {loading ? <p>Carregando organizações…</p> : <>
-        <div className="organization-bar"><label>Organização<select value={orgId} onChange={e => { setOrgId(e.target.value); setAdmin(false); }}><option value="" disabled>Selecione uma organização</option>{organizations.map(o => <option value={o.id} key={o.id}>{o.name}</option>)}</select></label>
-          {profile?.app_role === 'superuser' && <button className={admin ? '' : 'secondary'} onClick={() => setAdmin(!admin)}>{admin ? 'Voltar à organização' : 'Organizações e acessos'}</button>}
-          <button className="secondary" onClick={load}>Atualizar acessos</button>
-        </div>
-        {admin && profile?.app_role === 'superuser' ? <Administration currentUserId={session.user.id} organizations={organizations} reload={load} /> : selected ? <Workspace key={orgId} organization={selected} /> : <section className="empty"><h2>{profile?.app_role === 'superuser' ? 'Crie sua primeira organização' : 'Aguardando liberação de acesso'}</h2><p>{profile?.app_role === 'superuser' ? 'Use “Organizações e acessos” para começar.' : 'Peça a um super usuário para vincular sua conta a uma ou mais organizações.'}</p></section>}
+        {admin && isSuperuser ? <Administration currentUserId={session.user.id} organizations={organizations} reload={load} /> : selected ? <Workspace key={orgId} organization={selected} /> : <section className="empty"><h2>{isSuperuser ? 'Crie sua primeira organização' : 'Aguardando liberação de acesso'}</h2><p>{isSuperuser ? 'Selecione “Organizações e acessos” na lista abaixo do nome do app para começar.' : 'Peça a um super usuário para vincular sua conta a uma ou mais organizações.'}</p></section>}
       </>}
     </main>
   </>;
