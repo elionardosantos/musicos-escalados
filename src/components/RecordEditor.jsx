@@ -100,7 +100,7 @@ export default function RecordEditor({ collection, record, data, save, close }) 
       </>}
       {isEvent && !parent && <div className="full"><h3>Eventos filhos — mesma equipe no ciclo</h3><p className="muted">Use recorrência semanal para repetir o grupo. Os filhos ocorrem de 0 a 6 dias após o principal.</p>{children.map((child, i) => <div className="child-row" key={child.id}><label>Nome<input value={child.name} onChange={e => changeChild(i, 'name', e.target.value)} required /></label><label>Dias após<input type="number" min="0" max="6" step="1" value={child.offset} onChange={e => changeChild(i, 'offset', e.target.value)} required /></label><label>Início<input type="time" value={child.start} onChange={e => changeChild(i, 'start', e.target.value)} required /></label><label>Fim<input type="time" value={child.end} onChange={e => changeChild(i, 'end', e.target.value)} required /></label><button type="button" className="danger" onClick={() => setChildren(list => list.filter((_, n) => i !== n))}>Remover</button></div>)}<button type="button" className="secondary" onClick={() => setChildren(list => [...list, { id: uid(), name: '', offset: 1, start: '19:00', end: '21:00' }])}>Adicionar filho</button></div>}
       {error && <p role="alert" className="error full">{error}</p>}
-      <div className="row full"><button>Salvar no Supabase</button><button type="button" className="secondary" onClick={close}>Cancelar</button></div>
+      <div className="row full"><button>Salvar</button><button type="button" className="secondary" onClick={close}>Cancelar</button></div>
     </form>
   </div>;
 }
