@@ -15,6 +15,7 @@ export default function Workspace({ organization }) {
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState('Escala');
   const [editing, setEditing] = useState(null);
+  const [duplicating, setDuplicating] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [clearingEvent, setClearingEvent] = useState(null);
   const [start, setStart] = useState(today());
@@ -107,9 +108,11 @@ export default function Workspace({ organization }) {
     stage(next, ids, true);
     setClearingEvent(null);
   }
-  async function duplicate(event) {
-    const date = window.prompt('Data inicial da cópia (AAAA-MM-DD):', event.date);
-    if (!date) return;
+  async function duplicate(submitEvent) {
+    submitEvent.preventDefault();
+    if (busy) return;
+    const event = duplicating;
+    const date = String(new FormData(submitEvent.currentTarget).get('date') || '');
     try {
       validateRange(date, date);
       const next = structuredClone(data);
@@ -122,14 +125,14 @@ export default function Workspace({ organization }) {
         delete copy.series;
         next.events.push(copy);
       }
-      await save(next);
+      if (await save(next)) setDuplicating(null);
     } catch (e) { setError(e.message); }
   }
   const range = <div className="row range"><label>Data inicial<input type="date" value={start} onChange={e => { if (discardDrafts()) setStart(e.target.value); }} required /></label><label>Data final<input type="date" value={end} onChange={e => { if (discardDrafts()) setEnd(e.target.value); }} required /></label></div>;
   return <>
     <nav aria-label="Seções">{tabs.map(t => <button key={t} disabled={busy} className={t === tab ? 'active' : 'secondary'} onClick={() => { if (t !== tab && discardDrafts()) { setTab(t); setEditing(null); } }}>{t}</button>)}</nav>
     {(busy || status) && <div className="row sync-bar"><span role="status">{busy ? 'Sincronizando…' : status}</span></div>}
-    {error && <div role="alert" className="error">{error}<p>Nenhuma alteração local foi confirmada. Em caso de conflito, recarregue os dados e repita a operação.</p></div>}
+    {error && !editing && !duplicating && <div role="alert" className="error">{error}<p>Nenhuma alteração local foi confirmada. Em caso de conflito, recarregue os dados e repita a operação.</p></div>}
     {!data ? <section><p>{busy ? 'Carregando dados…' : 'Não foi possível carregar esta organização.'}</p></section> : <fieldset disabled={busy} className="borderless">
       {['Escala', 'WhatsApp'].includes(tab) && <section className="schedule-toolbar"><h2>{tab === 'Escala' ? 'Escala por período' : 'Compartilhar escala'}</h2>
         <div className="row between schedule-filters">{range}{tab === 'Escala' && !rangeError && <button className="secondary" onClick={() => window.print()}>Imprimir/PDF</button>}</div>{rangeError && <p role="alert" className="error">{rangeError}</p>}
@@ -155,20 +158,28 @@ export default function Workspace({ organization }) {
             </div></article>;
         })}</div></section>)}{!events.length && <section className="empty">Nenhum evento neste período. Cadastre funções, músicos e eventos para começar.</section>}
       </>}
-      {collection && <section><div className="row between"><h2>{tab}</h2><button onClick={() => setEditing({})}>Novo cadastro</button></div>
-        {editing && <RecordEditor key={collection + (editing.id || 'new')} collection={collection} record={editing} data={data} save={save} close={() => setEditing(null)} />}
+      {collection && <section><div className="row between"><h2>{tab}</h2><button onClick={() => { setError(''); setEditing({}); }}>Novo cadastro</button></div>
         <div className="table-scroll"><table><thead><tr><th>Cadastro</th><th>Detalhes</th><th>Ações</th></tr></thead>{recordGroups.map(group => <tbody key={group.key} className={collection === 'events' ? 'event-record-group' : undefined}>
           {collection === 'events' && <tr className="event-group-heading"><th colSpan={3} scope="rowgroup">Grupo semanal {formatDate(group.start)}<span className="muted">{group.events.length} {group.events.length === 1 ? 'evento' : 'eventos'}</span></th></tr>}
           {group.events.map(x => <tr key={x.id} className={collection === 'events' && x.parent ? 'event-child-row' : undefined}>
           <td>{collection === 'blocks' ? name('people', x.person || x.personId) : `${x.parent ? '↳ ' : ''}${x.name}`}</td>
           <td>{collection === 'people' && <>{x.roles.map(r => name('roles', r)).join(', ')}{x.dm && ' · Diretor musical'}</>}{collection === 'events' && <>{x.date} · {x.start}–{x.end}{x.repeat && x.repeat !== 'none' && ' · Recorrente'}</>}{collection === 'blocks' && <>{x.from || x.date} até {x.to || x.from || x.date}{x.repeat && x.repeat !== 'none' && ' · Recorrente'}</>}</td>
-          <td className="actions"><button className="secondary" onClick={() => setEditing(x)}>Editar</button>{collection === 'events' && <button className="secondary" onClick={() => duplicate(x)}>Duplicar</button>}<button className="danger" onClick={() => remove(x.id)}>Excluir</button></td>
+          <td className="actions"><button className="secondary" onClick={() => { setError(''); setEditing(x); }}>Editar</button>{collection === 'events' && <button className="secondary" onClick={() => { setError(''); setDuplicating(x); }}>Duplicar</button>}<button className="danger" onClick={() => remove(x.id)}>Excluir</button></td>
         </tr>)}</tbody>)}</table></div>{!data[collection].length && <p className="muted">Nenhum cadastro ainda.</p>}
       </section>}
       {tab === 'Relatórios' && <Reports data={data} />}
       {tab === 'WhatsApp' && !rangeError && <Share groups={weeks} name={name} organization={organization} />}
       {tab === 'Backup' && <Backup data={data} organization={organization} save={save} />}
     </fieldset>}
+    {editing && collection && data && <RecordEditor key={collection + (editing.id || 'new')} collection={collection} record={editing} data={data} save={save} busy={busy} saveError={error} close={() => { if (!busy) { setEditing(null); setError(''); } }} />}
+    {duplicating && <Modal title="Duplicar evento" busy={busy} close={() => { if (!busy) { setDuplicating(null); setError(''); } }}>
+      <p>Duplicar <strong>{duplicating.name}</strong> e seus eventos filhos, sem as escalas.</p>
+      <form className="stack" onSubmit={duplicate}><fieldset disabled={busy} className="borderless stack">
+        <label>Data inicial da cópia<input name="date" type="date" defaultValue={duplicating.date} required /></label>
+        {error && <p role="alert" className="error">{error}</p>}
+        <div className="row"><button>{busy ? 'Salvando…' : 'Duplicar evento'}</button><button type="button" className="secondary" onClick={() => { setDuplicating(null); setError(''); }}>Cancelar</button></div>
+      </fieldset></form>
+    </Modal>}
     {clearingEvent && <Modal title="Limpar escala" busy={busy} close={() => setClearingEvent(null)}>
       <p>Deseja limpar a escala de <strong>{clearingEvent.name}</strong>?</p>
       <p className="muted">Somente esta escala será limpa. A alteração só será salva quando você clicar em Salvar.</p>

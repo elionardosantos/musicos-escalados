@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { dayNum, dayStr, frequencies, today, uid, validateRange } from '../domain';
+import Modal from './Modal';
 
-export default function RecordEditor({ collection, record, data, save, close }) {
+export default function RecordEditor({ collection, record, data, save, close, busy = false, saveError = '' }) {
   const [repeat, setRepeat] = useState(record.repeat || 'none');
   const [roles, setRoles] = useState(record.roles || []);
   const [parent, setParent] = useState(record.parent || '');
@@ -14,7 +15,9 @@ export default function RecordEditor({ collection, record, data, save, close }) 
   const recurrence = (isEvent && !parent) || isBlock;
   function changeChild(index, key, value) { setChildren(list => list.map((x, i) => i === index ? { ...x, [key]: value } : x)); }
   async function submit(event) {
-    event.preventDefault(); setError('');
+    event.preventDefault();
+    if (busy) return;
+    setError('');
     const f = new FormData(event.currentTarget);
     const text = key => String(f.get(key) || '').trim();
     try {
@@ -79,8 +82,9 @@ export default function RecordEditor({ collection, record, data, save, close }) 
       if (await save(next)) close();
     } catch (e) { setError(e.message); }
   }
-  return <div className="editor"><div className="row between"><h3>{record.id ? 'Editar cadastro' : 'Novo cadastro'}</h3><button type="button" className="text" onClick={close}>Fechar</button></div>
-    <form onSubmit={submit}>
+  const titles = { roles: ['Nova função', 'Editar função'], people: ['Novo músico', 'Editar músico'], events: ['Novo evento', 'Editar evento'], blocks: ['Nova indisponibilidade', 'Editar indisponibilidade'] };
+  return <Modal title={titles[collection][record.id ? 1 : 0]} className="record-modal" busy={busy} close={close}>
+    <form onSubmit={submit}><fieldset disabled={busy} className="borderless record-fields">
       {!isBlock && <label>Nome<input name="name" defaultValue={record.name || ''} required maxLength={160} /></label>}
       {isEvent && <>
         <label>Data inicial<input name="date" type="date" defaultValue={record.date || today()} required /></label><label>Início<input name="start" type="time" defaultValue={record.start || '09:00'} required /></label><label>Fim<input name="end" type="time" defaultValue={record.end || '11:00'} required /></label>
@@ -100,7 +104,8 @@ export default function RecordEditor({ collection, record, data, save, close }) 
       </>}
       {isEvent && !parent && <div className="full"><h3>Eventos filhos — mesma equipe no ciclo</h3><p className="muted">Use recorrência semanal para repetir o grupo. Os filhos ocorrem de 0 a 6 dias após o principal.</p>{children.map((child, i) => <div className="child-row" key={child.id}><label>Nome<input value={child.name} onChange={e => changeChild(i, 'name', e.target.value)} required /></label><label>Dias após<input type="number" min="0" max="6" step="1" value={child.offset} onChange={e => changeChild(i, 'offset', e.target.value)} required /></label><label>Início<input type="time" value={child.start} onChange={e => changeChild(i, 'start', e.target.value)} required /></label><label>Fim<input type="time" value={child.end} onChange={e => changeChild(i, 'end', e.target.value)} required /></label><button type="button" className="danger" onClick={() => setChildren(list => list.filter((_, n) => i !== n))}>Remover</button></div>)}<button type="button" className="secondary" onClick={() => setChildren(list => [...list, { id: uid(), name: '', offset: 1, start: '19:00', end: '21:00' }])}>Adicionar filho</button></div>}
       {error && <p role="alert" className="error full">{error}</p>}
-      <div className="row full"><button>Salvar</button><button type="button" className="secondary" onClick={close}>Cancelar</button></div>
-    </form>
-  </div>;
+      {saveError && <p role="alert" className="error full">{saveError}<span> Nenhuma alteração foi confirmada. Em caso de conflito, recarregue os dados e repita a operação.</span></p>}
+      <div className="row full"><button>{busy ? 'Salvando…' : 'Salvar'}</button><button type="button" className="secondary" onClick={close}>Cancelar</button></div>
+    </fieldset></form>
+  </Modal>;
 }
