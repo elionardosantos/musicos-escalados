@@ -74,6 +74,7 @@ th,td{padding:7px 8px}
 .share-group textarea{display:block;margin-bottom:8px}
 .share-group>p[role=status]{margin:6px 0 0}
 @media print{
+  .print-hidden{display:none!important}
   @page{size:A4 portrait;margin:8mm}
   body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   header,nav,.organization-bar,.sync-bar,button,.button,.range,.editor,.file-label,.auth-links,.header-organization,.schedule-toolbar{display:none!important}

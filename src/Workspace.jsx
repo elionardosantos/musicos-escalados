@@ -95,6 +95,7 @@ export default function Workspace({ organization, menuOpen, closeMenu, account }
   }
   const events = expanded.events.filter(e => e.date >= start && e.date <= end).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const weeks = groupWeeklySchedule(expanded, events);
+  const hasMusicians = event => event.roles.some(roleId => expanded.people.some(person => person.id === event.assign?.[roleId]));
   const formatDate = date => date.split('-').reverse().join('/');
   const collection = collections[tab];
   const recordGroups = collection === 'events'
@@ -146,7 +147,7 @@ export default function Workspace({ organization, menuOpen, closeMenu, account }
         <div className="row between schedule-filters">{range}{tab === 'Escala' && !rangeError && <button className="secondary" onClick={() => window.print()}>Imprimir/PDF</button>}</div>{rangeError && <p role="alert" className="error">{rangeError}</p>}
       </section>}
       {tab === 'Escala' && !rangeError && <>
-        {weeks.map(week => <section className="schedule-week" key={week.key} aria-labelledby={`week-${week.key}`}>
+        {weeks.map(week => <section className={`schedule-week${week.events.some(hasMusicians) ? '' : ' print-hidden'}`} key={week.key} aria-labelledby={`week-${week.key}`}>
           <div className="week-heading row between"><h3 id={`week-${week.key}`}>Grupo semanal {formatDate(week.start)}</h3><span className="muted">{week.events.length} {week.events.length === 1 ? 'evento' : 'eventos'}</span></div>
           <div className="schedule-grid">{week.events.map(event => {
            const issues = warnings(expanded, event);
@@ -156,7 +157,7 @@ export default function Workspace({ organization, menuOpen, closeMenu, account }
             const status = musicianScheduleStatus(expanded, person, event);
             return status ? `${person.name} (${status.toLocaleLowerCase('pt-BR')})` : person.name;
           };
-          return <article key={event.id} className="event-card"><div className="event-head"><h3>{event.name}</h3><p>{event.date.split('-').reverse().join('/')} · {event.start}–{event.end}</p>{groupEvents(expanded, event).length > 1 && <small>Equipe compartilhada · ciclo {groupKey(expanded, event).split('@').pop().split('-').reverse().join('/')}</small>}</div>
+           return <article key={event.id} className={`event-card${hasMusicians(event) ? '' : ' print-hidden'}`}><div className="event-head"><h3>{event.name}</h3><p>{event.date.split('-').reverse().join('/')} · {event.start}–{event.end}</p>{groupEvents(expanded, event).length > 1 && <small>Equipe compartilhada · ciclo {groupKey(expanded, event).split('@').pop().split('-').reverse().join('/')}</small>}</div>
             <div className="event-body"><div className="dm-heading" title="Diretor musical">DM</div>{event.roles.map(roleId => {
               const assigned = data.people.find(person => person.id === event.assign?.[roleId]);
               const isDirector = !!assigned && event.director === assigned.id && event.roles.find(id => event.assign?.[id] === assigned.id) === roleId;
