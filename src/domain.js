@@ -288,6 +288,16 @@ export function parseBackup(input) {
   return next;
 }
 
+export function scheduleCounts(events) {
+  const counts = {};
+  for (const event of events) {
+    for (const id of new Set([...Object.values(event.assign || {}), event.director].filter(Boolean))) {
+      counts[id] = (counts[id] || 0) + 1;
+    }
+  }
+  return counts;
+}
+
 export function participation(data, startMonth, endMonth, now = new Date(), includeFuture = false) {
   const totals = {};
   for (const e of data.events) {

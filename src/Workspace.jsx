@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { result, supabase } from './supabase';
-import { copyScheduleToGroup, dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, setAssignment, today, uid, validateRange, warnings } from './domain';
+import { copyScheduleToGroup, dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, scheduleCounts, setAssignment, today, uid, validateRange, warnings } from './domain';
 import RecordEditor from './components/RecordEditor';
 import Modal from './components/Modal';
 import RowActions from './components/RowActions';
@@ -94,6 +94,7 @@ export default function Workspace({ organization, menuOpen, closeMenu, account }
     return true;
   }
   const events = expanded.events.filter(e => e.date >= start && e.date <= end).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const counts = scheduleCounts(events);
   const weeks = groupWeeklySchedule(expanded, events);
   const hasMusicians = event => event.roles.some(roleId => expanded.people.some(person => person.id === event.assign?.[roleId]));
   const formatDate = date => date.split('-').reverse().join('/');
@@ -153,9 +154,11 @@ export default function Workspace({ organization, menuOpen, closeMenu, account }
            const issues = warnings(expanded, event);
            const base = expanded.events.find(item => item.id === (event.series || event.id)) || event;
            const canCopyToGroup = !base.parent && groupEvents(expanded, event).length > 1;
-          const musicianLabel = person => {
-            const status = musicianScheduleStatus(expanded, person, event);
-            return status ? `${person.name} (${status.toLocaleLowerCase('pt-BR')})` : person.name;
+           const musicianLabel = person => {
+             const status = musicianScheduleStatus(expanded, person, event);
+             const count = counts[person.id] || 0;
+             const label = `(${count}) ${person.name}`;
+             return status ? `${label} (${status.toLocaleLowerCase('pt-BR')})` : label;
           };
            return <article key={event.id} className={`event-card${hasMusicians(event) ? '' : ' print-hidden'}`}><div className="event-head"><h3>{event.name}</h3><p>{event.date.split('-').reverse().join('/')} · {event.start}–{event.end}</p>{groupEvents(expanded, event).length > 1 && <small>Equipe compartilhada · ciclo {groupKey(expanded, event).split('@').pop().split('-').reverse().join('/')}</small>}</div>
             <div className="event-body"><div className="dm-heading" title="Diretor musical">DM</div>{event.roles.map(roleId => {
