@@ -205,6 +205,7 @@ function Reports({ data }) {
   const previous = new Date(date.getFullYear(), date.getMonth() - 3, 1);
   const [start, setStart] = useState(`${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`);
   const [end, setEnd] = useState(today().slice(0, 7));
+  const [includeFuture, setIncludeFuture] = useState(true);
   const months = [];
   let error = '';
   try {
@@ -216,8 +217,10 @@ function Reports({ data }) {
       month = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
     }
   } catch (e) { error = e.message; }
-  const totals = participation(data, start, end);
-  return <section><h2>Participações por músico</h2><div className="row range"><label>Mês inicial<input type="month" value={start} onChange={e => setStart(e.target.value)} /></label><label>Mês final<input type="month" value={end} onChange={e => setEnd(e.target.value)} /></label><button className="secondary" style={{ marginLeft: 'auto' }} onClick={() => window.print()}>Imprimir / PDF</button></div>{error ? <p className="error">{error}</p> : <div className="table-scroll"><table><thead><tr><th>Músico/Mês</th>{months.map(m => <th key={m}>{m.slice(5, 7)}</th>)}<th>Total</th></tr></thead><tbody>{[...data.people].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(p => <tr key={p.id}><td>{p.name}</td>{months.map(m => <td key={m}>{totals[p.id]?.[m] || 0}</td>)}<td>{months.reduce((sum, m) => sum + (totals[p.id]?.[m] || 0), 0)}</td></tr>)}</tbody></table></div>}<p className="muted">Uma participação por músico por evento já encerrado. Eventos futuros não são contabilizados.</p></section>;
+  const totals = participation(data, start, end, new Date(), includeFuture);
+  const totalFor = person => months.reduce((sum, month) => sum + (totals[person.id]?.[month] || 0), 0);
+  const sortedPeople = [...data.people].sort((a, b) => totalFor(b) - totalFor(a) || a.name.localeCompare(b.name, 'pt-BR'));
+  return <section><h2>Participações por músico</h2><div className="row range"><label>Mês inicial<input type="month" value={start} onChange={e => setStart(e.target.value)} /></label><label>Mês final<input type="month" value={end} onChange={e => setEnd(e.target.value)} /></label><label>Incluir escalas futuras<select value={includeFuture ? 'sim' : 'nao'} onChange={e => setIncludeFuture(e.target.value === 'sim')}><option value="nao">Não</option><option value="sim">Sim</option></select></label><button className="secondary" style={{ marginLeft: 'auto' }} onClick={() => window.print()}>Imprimir / PDF</button></div>{error ? <p className="error">{error}</p> : <div className="table-scroll"><table><thead><tr><th>Músico/Mês</th>{months.map(m => <th key={m}>{m.slice(5, 7)}</th>)}<th>Total</th></tr></thead><tbody>{sortedPeople.map(p => <tr key={p.id}><td>{p.name}</td>{months.map(m => <td key={m}>{totals[p.id]?.[m] || 0}</td>)}<td>{totalFor(p)}</td></tr>)}</tbody></table></div>}<p className="muted">{includeFuture ? 'Uma participação por músico por evento no período selecionado, incluindo escalas futuras.' : 'Uma participação por músico por evento já encerrado. Eventos futuros não são contabilizados.'}</p></section>;
 }
 
 function Share({ groups, name, organization }) {

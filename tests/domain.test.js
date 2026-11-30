@@ -79,3 +79,14 @@ test('relatório conta uma participação por evento encerrado', () => {
   data.events.push(event({ id: 'future', date: '2027-11-01', assign: { v: 'a' } }));
   assert.deepEqual(participation(data, '2026-11', '2027-11', new Date('2026-11-20')), { a: { '2026-11': 1 } });
 });
+
+test('relatório permite incluir escalas futuras respeitando o período e sem duplicar participações', () => {
+  const data = fixture();
+  data.events[0].assign = { v: 'a', g: 'a' };
+  data.events[0].director = 'a';
+  data.events.push(event({ id: 'future', date: '2027-11-01', assign: { v: 'a', g: 'a' }, director: 'a' }));
+  const now = new Date('2026-11-20');
+  assert.deepEqual(participation(data, '2026-11', '2027-11', now, true), { a: { '2026-11': 1, '2027-11': 1 } });
+  assert.deepEqual(participation(data, '2026-11', '2026-11', now, true), { a: { '2026-11': 1 } });
+  assert.deepEqual(participation(data, '2027-11', '2027-11', now, false), {});
+});

@@ -223,11 +223,11 @@ export function parseBackup(input) {
   return next;
 }
 
-export function participation(data, startMonth, endMonth, now = new Date()) {
+export function participation(data, startMonth, endMonth, now = new Date(), includeFuture = false) {
   const totals = {};
   for (const e of data.events) {
     const month = e.date.slice(0, 7);
-    if (month < startMonth || month > endMonth || new Date(`${e.date}T${e.end}`) > now) continue;
+    if (month < startMonth || month > endMonth || (!includeFuture && new Date(`${e.date}T${e.end}`) > now)) continue;
     for (const id of new Set([...Object.values(e.assign || {}), e.director].filter(Boolean))) {
       totals[id] ||= {};
       totals[id][month] = (totals[id][month] || 0) + 1;
