@@ -136,42 +136,90 @@ export function setAssignment(data, eventId, roleId, personId, synchronize = tru
   return next;
 }
 
-export function generateSchedule(data, selectedIds, synchronize = true) {
+// Caminhos aumentantes de menor custo: completa a equipe sem trocar um músico
+// pouco escalado por outro mais escalado durante o remanejamento de funções.
+function balancedMatch(roles, candidates, counts) {
+  const source = 0;
+  const sink = roles.length + candidates.length + 1;
+  const graph = Array.from({ length: sink + 1 }, () => []);
+  function connect(from, to, cost) {
+    const edge = { to, cost, capacity: 1, reverse: graph[to].length };
+    graph[from].push(edge);
+    graph[to].push({ to: from, cost: -cost, capacity: 0, reverse: graph[from].length - 1 });
+    return edge;
+  }
+  const assignments = [];
+  roles.forEach((role, r) => {
+    connect(source, r + 1, 0);
+    candidates.forEach((person, p) => {
+      if (person.roles.includes(role)) assignments.push({ role, person, edge: connect(r + 1, roles.length + p + 1, 0) });
+    });
+  });
+  candidates.forEach((person, p) => connect(roles.length + p + 1, sink, counts[person.id]));
+  while (true) {
+    const distance = Array(graph.length).fill(Infinity);
+    const previous = Array(graph.length);
+    distance[source] = 0;
+    for (let pass = 1; pass < graph.length; pass++) {
+      let changed = false;
+      graph.forEach((edges, from) => edges.forEach((edge, index) => {
+        if (edge.capacity && distance[from] + edge.cost < distance[edge.to]) {
+          distance[edge.to] = distance[from] + edge.cost;
+          previous[edge.to] = { from, index };
+          changed = true;
+        }
+      }));
+      if (!changed) break;
+    }
+    if (!previous[sink]) break;
+    for (let to = sink; to !== source;) {
+      const { from, index } = previous[to];
+      const edge = graph[from][index];
+      edge.capacity--;
+      graph[to][edge.reverse].capacity++;
+      to = from;
+    }
+  }
+  return Object.fromEntries(assignments.filter(({ edge }) => !edge.capacity).map(({ role, person }) => [role, person.id]));
+}
+
+export function generateSchedule(data, selectedIds, synchronize = true, referenceDate = today()) {
   const next = structuredClone(data);
   const keys = new Set(next.events.filter(e => selectedIds.includes(e.id)).map(e => groupKey(next, e)));
   const targets = next.events.filter(e => synchronize ? keys.has(groupKey(next, e)) : selectedIds.includes(e.id));
   for (const e of targets) { e.assign = {}; e.director = ''; }
   const counts = Object.fromEntries(next.people.map(p => [p.id, 0]));
-  for (const e of next.events) for (const id of new Set(Object.values(e.assign || {}).filter(Boolean))) counts[id] = (counts[id] || 0) + 1;
+  // Inclui o dia de corte (60 dias antes de hoje) e todas as escalas futuras.
+  const cutoff = dayStr(dayNum(referenceDate) - 60);
+  for (const e of next.events) {
+    if (e.date < cutoff) continue;
+    for (const id of new Set(Object.values(e.assign || {}).filter(Boolean))) counts[id] = (counts[id] || 0) + 1;
+  }
   for (const key of [...keys].sort()) {
     const members = targets.filter(e => groupKey(next, e) === key);
     const event = members[0];
     const ignored = new Set(members.map(e => e.id));
     if (members.some((a, i) => members.slice(i + 1).some(b => overlaps(a, b)))) continue;
-    const candidates = next.people.filter(p => members.every(e => available(next, p, e, ignored)))
-      .sort((a, b) => counts[a.id] - counts[b.id] || a.name.localeCompare(b.name, 'pt-BR'));
-    // Matching bipartido com remanejamento: não deixa vagas por uma escolha gulosa.
+    const candidates = next.people.filter(p => members.every(e => available(next, p, e, ignored)));
+    // Fisher–Yates antes da ordenação estável: só os empates são sorteados.
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    candidates.sort((a, b) => counts[a.id] - counts[b.id]);
+    // Matching de custo mínimo: não deixa vagas por uma escolha gulosa.
     // Testa cada diretor como semente e prioriza diretor, cobertura e equilíbrio.
     const seeds = [null, ...candidates.filter(p => p.dm).flatMap(p => event.roles.filter(r => p.roles.includes(r)).map(r => ({ p, r })))];
     let best;
     for (const seed of seeds) {
-      const match = seed ? { [seed.r]: seed.p.id } : {};
-      function place(roleId, seen) {
-        for (const p of candidates) {
-          if (p.id === seed?.p.id || !p.roles.includes(roleId) || seen.has(p.id)) continue;
-          seen.add(p.id);
-          const previousRole = Object.keys(match).find(r => match[r] === p.id);
-          if (!previousRole || place(previousRole, seen)) { match[roleId] = p.id; return true; }
-        }
-        return false;
-      }
-      for (const roleId of event.roles) if (roleId !== seed?.r) place(roleId, new Set());
+      const match = balancedMatch(event.roles.filter(r => r !== seed?.r), candidates.filter(p => p.id !== seed?.p.id), counts);
+      if (seed) match[seed.r] = seed.p.id;
       const ids = Object.values(match);
       const director = candidates.find(p => p.dm && ids.includes(p.id))?.id || '';
       const score = [director ? 1 : 0, ids.length, -ids.reduce((sum, id) => sum + counts[id], 0)];
       if (!best || score[0] > best.score[0] || (score[0] === best.score[0] && (score[1] > best.score[1] || (score[1] === best.score[1] && score[2] > best.score[2])))) best = { match, director, score };
     }
-    for (const id of Object.values(best.match)) counts[id] += members.length;
+    for (const id of Object.values(best.match)) counts[id] += members.filter(member => member.date >= cutoff).length;
     for (const member of members) { member.assign = { ...best.match }; member.director = best.director; }
   }
   return next;

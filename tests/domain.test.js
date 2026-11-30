@@ -90,3 +90,71 @@ test('relatório permite incluir escalas futuras respeitando o período e sem du
   assert.deepEqual(participation(data, '2026-11', '2026-11', now, true), { a: { '2026-11': 1 } });
   assert.deepEqual(participation(data, '2027-11', '2027-11', now, false), {});
 });
+
+test('auto preencher sempre escolhe o menos escalado, independentemente do sorteio', t => {
+  const data = fixture();
+  data.events[0].roles = ['v'];
+  data.people.forEach(p => { p.dm = true; });
+  data.events.push(event({ id: 'past', date: '2026-10-01', assign: { v: 'a' } }));
+  t.mock.method(Math, 'random', () => 0.99);
+  assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'b');
+  Math.random.mock.mockImplementation(() => 0);
+  assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'b');
+});
+
+test('empates são sorteados em vez de resolvidos por nome ou ordem de cadastro', t => {
+  const data = fixture();
+  data.events[0].roles = ['v'];
+  data.people.forEach(p => { p.dm = true; });
+  t.mock.method(Math, 'random', () => 0.99);
+  assert.equal(generateSchedule(data, ['e']).events[0].assign.v, 'a');
+  Math.random.mock.mockImplementation(() => 0);
+  assert.equal(generateSchedule(data, ['e']).events[0].assign.v, 'b');
+});
+
+test('contagem inclui o limite de 60 dias, hoje e escalas futuras sem limite final', () => {
+  for (const date of ['2026-09-02', '2026-09-17', '2026-11-01', '2035-01-01']) {
+    const data = fixture();
+    data.events[0].roles = ['v'];
+    data.people.forEach(p => { p.dm = true; });
+    data.events.push(event({ id: 'history', date, assign: { v: 'a' } }));
+    assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'b');
+  }
+});
+
+test('escalas anteriores aos últimos 60 dias não influenciam a escolha', t => {
+  const data = fixture();
+  data.events[0].roles = ['v'];
+  data.people.forEach(p => { p.dm = true; });
+  data.events.push(event({ id: 'old', date: '2026-09-01', assign: { v: 'a' } }));
+  t.mock.method(Math, 'random', () => 0.99);
+  assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'a');
+  Math.random.mock.mockImplementation(() => 0);
+  assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'b');
+});
+
+test('matching minimiza a soma das participações sem perder cobertura ou diretor', () => {
+  const data = fixture();
+  data.people = [
+    { id: 'a', name: 'Ana', roles: ['v', 'g'], dm: true },
+    { id: 'b', name: 'Bia', roles: ['v'], dm: true },
+    { id: 'c', name: 'Clara', roles: ['g'], dm: true },
+  ];
+  for (let i = 0; i < 3; i++) data.events.push(event({ id: `past-${i}`, date: `2026-10-0${i + 1}`, assign: { v: i === 0 ? 'b' : 'c' } }));
+  const next = generateSchedule(data, ['e'], true, '2026-11-01');
+  assert.deepEqual(next.events[0].assign, { v: 'b', g: 'a' });
+  assert.ok(next.events[0].director);
+});
+
+test('preenchimento em lote atualiza contagem e conta cada músico uma vez por evento', () => {
+  const data = fixture();
+  data.people.forEach(p => { p.dm = true; });
+  data.events = [
+    event({ roles: ['v'] }),
+    event({ id: 'second', date: '2026-11-08', roles: ['v'] }),
+    event({ id: 'past', date: '2026-10-01', assign: { v: 'a', g: 'a' }, director: 'a' }),
+    event({ id: 'past-b', date: '2026-10-02', assign: { v: 'b' } }),
+  ];
+  const next = generateSchedule(data, ['e', 'second'], false, '2026-11-01');
+  assert.notEqual(next.events[0].assign.v, next.events[1].assign.v);
+});
