@@ -195,12 +195,20 @@ export function generateSchedule(data, selectedIds, synchronize = true, referenc
     if (e.date < cutoff) continue;
     for (const id of new Set(Object.values(e.assign || {}).filter(Boolean))) counts[id] = (counts[id] || 0) + 1;
   }
-  for (const key of [...keys].sort()) {
+  const groups = groupWeeklySchedule(next, next.events);
+  for (const [index, group] of groups.entries()) {
+    const key = group.key;
+    if (!keys.has(key)) continue;
     const members = targets.filter(e => groupKey(next, e) === key);
     const event = members[0];
     const ignored = new Set(members.map(e => e.id));
     if (members.some((a, i) => members.slice(i + 1).some(b => overlaps(a, b)))) continue;
-    const candidates = next.people.filter(p => members.every(e => available(next, p, e, ignored)));
+    // Eventos do mesmo grupo podem compartilhar músicos, mas grupos vizinhos não.
+    // Os grupos referenciam os eventos de next, incluindo os preenchidos neste lote.
+    const adjacentMusicians = new Set([groups[index - 1], groups[index + 1]].filter(Boolean)
+      .flatMap(neighbor => neighbor.events.flatMap(e => [...Object.values(e.assign || {}), e.director])).filter(Boolean));
+    const candidates = next.people.filter(p => !adjacentMusicians.has(p.id)
+      && members.every(e => available(next, p, e, ignored)));
     // Fisher–Yates antes da ordenação estável: só os empates são sorteados.
     for (let i = candidates.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));

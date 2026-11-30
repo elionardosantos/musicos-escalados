@@ -96,6 +96,7 @@ test('auto preencher sempre escolhe o menos escalado, independentemente do sorte
   data.events[0].roles = ['v'];
   data.people.forEach(p => { p.dm = true; });
   data.events.push(event({ id: 'past', date: '2026-10-01', assign: { v: 'a' } }));
+  data.events.push(event({ id: 'spacer', date: '2026-10-31' }));
   t.mock.method(Math, 'random', () => 0.99);
   assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'b');
   Math.random.mock.mockImplementation(() => 0);
@@ -118,6 +119,7 @@ test('contagem inclui o limite de 60 dias, hoje e escalas futuras sem limite fin
     data.events[0].roles = ['v'];
     data.people.forEach(p => { p.dm = true; });
     data.events.push(event({ id: 'history', date, assign: { v: 'a' } }));
+    data.events.push(event({ id: 'before', date: '2026-10-31' }), event({ id: 'after', date: '2026-11-02' }));
     assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'b');
   }
 });
@@ -127,6 +129,7 @@ test('escalas anteriores aos últimos 60 dias não influenciam a escolha', t => 
   data.events[0].roles = ['v'];
   data.people.forEach(p => { p.dm = true; });
   data.events.push(event({ id: 'old', date: '2026-09-01', assign: { v: 'a' } }));
+  data.events.push(event({ id: 'spacer', date: '2026-10-31' }));
   t.mock.method(Math, 'random', () => 0.99);
   assert.equal(generateSchedule(data, ['e'], true, '2026-11-01').events[0].assign.v, 'a');
   Math.random.mock.mockImplementation(() => 0);
@@ -141,6 +144,7 @@ test('matching minimiza a soma das participações sem perder cobertura ou diret
     { id: 'c', name: 'Clara', roles: ['g'], dm: true },
   ];
   for (let i = 0; i < 3; i++) data.events.push(event({ id: `past-${i}`, date: `2026-10-0${i + 1}`, assign: { v: i === 0 ? 'b' : 'c' } }));
+  data.events.push(event({ id: 'spacer', date: '2026-10-31' }));
   const next = generateSchedule(data, ['e'], true, '2026-11-01');
   assert.deepEqual(next.events[0].assign, { v: 'b', g: 'a' });
   assert.ok(next.events[0].director);
