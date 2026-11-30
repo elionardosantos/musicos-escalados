@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { result, supabase } from './supabase';
-import { copyScheduleToGroup, dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, setAssignment, today, validateRange, warnings } from './domain';
+import { copyScheduleToGroup, dayNum, dayStr, emptyData, expandEvents, generateSchedule, groupEvents, groupWeeklySchedule, groupKey, musicianScheduleStatus, parseBackup, participation, removeRecord, setAssignment, today, uid, validateRange, warnings } from './domain';
 import RecordEditor from './components/RecordEditor';
 import Modal from './components/Modal';
 import RowActions from './components/RowActions';
@@ -120,10 +120,10 @@ export default function Workspace({ organization, menuOpen, closeMenu, account }
       validateRange(date, date);
       const next = structuredClone(data);
       const children = next.events.filter(e => e.parent === event.id && !e.series);
-      const rootId = crypto.randomUUID();
+      const rootId = uid();
       const delta = dayNum(date) - dayNum(event.date);
       for (const original of [event, ...children]) {
-        const copy = { ...structuredClone(original), id: original.id === event.id ? rootId : crypto.randomUUID(), parent: original.id === event.id ? '' : rootId, date: dayStr(dayNum(original.date) + delta), assign: {}, director: '', excluded: [] };
+        const copy = { ...structuredClone(original), id: original.id === event.id ? rootId : uid(), parent: original.id === event.id ? '' : rootId, date: dayStr(dayNum(original.date) + delta), assign: {}, director: '', excluded: [] };
         if (copy.until) copy.until = dayStr(dayNum(copy.until) + delta);
         delete copy.series;
         next.events.push(copy);
