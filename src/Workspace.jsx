@@ -100,7 +100,7 @@ export default function Workspace({ organization, menuOpen, closeMenu, account }
   const collection = collections[tab];
   const recordGroups = collection === 'events'
     ? groupWeeklySchedule(data || emptyData(), (data?.events || []).filter(event => !event.series))
-    : [{ key: 'records', events: data?.[collection] || [] }];
+    : [{ key: 'records', events: collection === 'people' ? [...(data?.people || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')) : data?.[collection] || [] }];
   const name = (key, id) => expanded[key].find(x => x.id === id)?.name || '—';
   async function remove(id) {
     if (window.confirm('Excluir este cadastro e seus vínculos? Eventos principais incluem filhos e recorrências.')) await save(removeRecord(data, collection, id));
